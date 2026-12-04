@@ -263,9 +263,15 @@ def validate(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
+    parser.add_argument('--require-classification', action='store_true', help='拒绝未生成分类的旧快照')
     args = parser.parse_args()
     try:
-        print(json.dumps(validate(args.root), ensure_ascii=False))
+        result = validate(args.root)
+        root_file = locations(args.root)[0]
+        if args.require_classification or 'classification' in Store(root_file).raw:
+            from classification_store import verify_output
+            result['classification'] = verify_output(root_file.parent)
+        print(json.dumps(result, ensure_ascii=False))
         return 0
     except (Invalid, OSError, ValueError, KeyError, TypeError) as error:
         print(f'校验失败：{error}', file=sys.stderr)
