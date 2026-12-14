@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from classification_store import (COLLECTIONS, CONFIGS, REPORT, SCRIPTS, VERSION, bundle,
-    copy_tree, encode, input_digest, integrity, load, materialize, replace, verify_output)
+    copy_tree, input_digest, integrity, load, materialize, replace, write_report)
 from classification_plan import classify_plan
 from classification_course import classify_course
 from classification_drift import build_report
@@ -66,11 +66,11 @@ def generate(args):
     report=build_report(plans,current['records'],descriptors,*(old[k] if old else None for k in ('plans','records','descriptors')),input_info=input_info,ruleset=policy,approvals=config['overrides'].get('approvals',[]))
     status=report['gate']['status']; code={'pass':0,'review_required':3,'blocked':4}[status]
     if code and args.mode=='candidate':
-        dest.mkdir(parents=True);replace(dest/REPORT,encode(report));return code
+        dest.mkdir(parents=True);write_report(dest, report);return code
     copy_tree(source,dest)
     for name in SCRIPTS:replace(dest/'scripts'/name,(scripts/name).read_bytes())
     for name in CONFIGS.values():replace(dest/'config'/name,(cfgdir/name).read_bytes())
-    replace(dest/REPORT,encode(report))
+    write_report(dest, report)
     manifest=dict(store.raw,classification={'schema_version':1,'mode':args.mode,'input_digest':facts,'ruleset_digest':rhash,'ruleset_version':policy['after_version'],'generator_version':VERSION,'taxonomy_version':policy['taxonomy_version'],'source_commit':source_commit or old_commit,'drift_report':REPORT,'gate':report['gate'],'ruleset_files':files,'evidence_index':{'plans':'curriculum/plans','records':'curriculum/records','descriptors':'curriculum/descriptors','rules':sorted(CONFIGS.values())}})
     materialize(dest,manifest,current)
     print(json.dumps({'output':str(dest),'mode':args.mode,'gate':status,'input_digest':facts,'ruleset_digest':rhash,'summary':report['summary']},ensure_ascii=False))

@@ -254,7 +254,13 @@ def _view(snapshot, groups, *, legacy=False):
             if legacy_badges is None:
                 legacy_badges = _legacy_badges(snapshot, groups)
             badges[code] = legacy_badges[code]
-    routes = {code: {field: item.get(field) for field in ROUTE_FIELDS} for code, item in snapshot["descriptors"].items()}
+    routes = {}
+    for code, item in snapshot["descriptors"].items():
+        if item.get("resource_status") == "pending_resources":
+            _require(not any(k in item for k in (*ROUTE_FIELDS, "repo_type", "attachment_repo_id")),
+                     "catalog-only course must not have a resource route")
+            continue
+        routes[code] = {field: item.get(field) for field in ROUTE_FIELDS}
     return {"plan_trait_changes": plans, "course_attribute_changes": courses, "visible_badge_changes": badges, "repository_moves": routes}
 
 

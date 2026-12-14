@@ -110,6 +110,27 @@ class ClassificationDriftTests(unittest.TestCase):
         self.assertEqual(new_report["summary"]["course_changes"]["added"], 1)
         self.assertNotEqual(new_report["input"]["candidate_input_sha256"], report["input"]["candidate_input_sha256"])
 
+    def test_catalog_registration_has_no_route_but_transitions_to_or_from_a_repo_do(self):
+        raw = fixture()
+        bound = classify(raw, self.bundle)
+        descriptor = raw[2]['SYNTHETIC-CODE']
+        del descriptor['repo_id'], descriptor['physical_repository_id']
+        descriptor['resource_status'] = 'pending_resources'
+        pending = classify(raw, self.bundle)
+        empty = ({}, {}, {})
+        report = self.report(pending, empty)
+        self.assertEqual(report['impact']['repository_moves'], [])
+        self.assertEqual(report['gate']['status'], 'pass')
+        for before, after in [(bound, pending), (pending, bound), (empty, bound)]:
+            report = self.report(after, before)
+            self.assertEqual(report['gate']['status'], 'blocked')
+            move, = report['impact']['repository_moves']
+            self.assertEqual(move['course_code'], 'SYNTHETIC-CODE')
+            self.assertIsNone(move['tree_evidence'])
+        descriptor['repo_id'] = 'repo-a'
+        with self.assertRaises(InvalidReport):
+            self.report(classify(raw, self.bundle), empty)
+
     def test_N29_moves_remain_previews_until_exact_approval_and_tree_evidence(self):
         candidate = classify(fixture(), self.bundle)
         untouched = deepcopy(candidate)

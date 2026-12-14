@@ -28,6 +28,7 @@ def bundle(cfg, scripts):
 
 def load(root):
     store = integrity.Store(root/'repository-manifest.json')
+    store.raw = store.object()
     result = {}
     for kind,key,identity,_ in COLLECTIONS:
         items = {}
@@ -51,6 +52,7 @@ def write_array(root, items):
     parts, batch, size = [], [], 2
     def flush():
         data = b'[' + b','.join(batch) + b']'; h = digest(data); target = root/'.fireworks-json'/(h+'.json')
+        target.parent.mkdir(exist_ok=True)
         if not target.exists(): target.write_bytes(data)
         parts.append({'bytes':len(data),'sha256':h})
     for item in items:
@@ -88,9 +90,24 @@ def materialize(root, manifest, snapshot):
             replace(root/rel,encode(row))
     replace(root/'repository-manifest.json',encode(manifest))
 
+def write_report(root, report):
+    # Keep the gate and summary directly readable. Large arrays share the
+    # Registry's content-addressed format, including repeated comparison rows.
+    def project(value):
+        if isinstance(value, dict):
+            return {key: project(child) for key, child in value.items()}
+        if isinstance(value, list) and len(encode(value)) > 1024 * 1024:
+            return write_array(root, value)
+        return value
+
+    replace(root / REPORT, encode(project(report)))
+
+
 def verify_output(root):
     store,snapshot=load(root); meta=store.raw['classification']; cfg,rules_hash,_=bundle(root/'config',root/'scripts')
-    report=integrity.parse((root/REPORT).read_bytes())
+    report_store = integrity.Store(root / REPORT)
+    report_store.verify()
+    report = report_store.object()
     if (meta['schema_version']!=1 or meta['mode']!='candidate' or meta['gate']['status']!='pass' or
         meta['gate']!=report['gate'] or meta['input_digest']!=input_digest(snapshot) or
         report['input']['candidate_input_sha256']!=meta['input_digest'] or rules_hash!=meta['ruleset_digest'] or
